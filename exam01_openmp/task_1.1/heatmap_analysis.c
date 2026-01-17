@@ -46,6 +46,8 @@ int main(int argc, char *argv[]) {
     int num_threads = atoi(argv[8]);
     int work_factor = atoi(argv[9]);
 
+    double start_time = omp_get_wtime();
+
     printf("Starting heatmap_analysis\n");
     printf("Parameters: columns=%d, rows=%d, seed=%lu, lower=%lu, upper=%lu, window_height=%d, verbose=%d, num_threads=%d, work_factor=%d\n",
            columns, rows, seed, lower, upper, window_height, verbose, num_threads, work_factor);
@@ -92,8 +94,6 @@ int main(int argc, char *argv[]) {
             printf("\n");
         }
     }
-
-    double start_time = omp_get_wtime();
 
     // Transformation
     #pragma omp parallel for
@@ -158,8 +158,6 @@ int main(int argc, char *argv[]) {
         total_hotspots += count;
     }
 
-    double end_time = omp_get_wtime();
-
     // Output results
     if (verbose == 1) {
         printf("Max sliding sums per column:\n");
@@ -175,6 +173,8 @@ int main(int argc, char *argv[]) {
         }
     }
     printf("Total hotspots found: %lu\n", total_hotspots);
+    
+    double end_time = omp_get_wtime();
     printf("Execution took %.4f s\n", end_time - start_time);
 
     free(A);
