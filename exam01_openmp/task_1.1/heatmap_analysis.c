@@ -135,19 +135,15 @@ int main(int argc, char *argv[]) {
             int is_hotspot = 1;
             
             // Neighbors: Up, Down, Left, Right
-            // Up
             if (i > 0) {
                 if (val <= A[(i - 1) * columns + j]) is_hotspot = 0;
             }
-            // Down 
             if (is_hotspot && i < rows - 1) {
                 if (val <= A[(i + 1) * columns + j]) is_hotspot = 0;
             }
-            // Left
             if (is_hotspot && j > 0) {
                 if (val <= A[i * columns + (j - 1)]) is_hotspot = 0;
             }
-            // Right
             if (is_hotspot && j < columns - 1) {
                 if (val <= A[i * columns + (j + 1)]) is_hotspot = 0;
             }
