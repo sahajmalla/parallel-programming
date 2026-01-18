@@ -47,10 +47,7 @@ void process_task(unsigned long current_seed) {
     for (unsigned long i = 0; i < num_children; ++i) {
         long task_idx;
         #pragma omp atomic capture
-        {
-            task_idx = total_tasks_created;
-            total_tasks_created++;
-        }
+        task_idx = total_tasks_created++;
 
         if (task_idx < num_tasks) {
             unsigned long child_seed = my_rand(&seed, 0, 1000000000UL);
@@ -68,7 +65,6 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
-    // Parse arguments
     // Parse arguments
     num_tasks = atol(argv[1]);
     int num_threads = atoi(argv[2]);
