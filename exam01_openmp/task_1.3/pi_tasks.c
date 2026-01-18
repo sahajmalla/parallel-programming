@@ -14,10 +14,10 @@ unsigned long my_rand(unsigned long* state, unsigned long lower, unsigned long u
 
 // Global shared variables
 long total_tasks_created = 0;
-long max_tasks;
+long num_tasks;
 double global_pi_sum = 0.0;
 unsigned long *tasks_per_thread;
-unsigned long lower_bound, upper_bound;
+unsigned long lower, upper;
 
 void process_task(unsigned long current_seed) {
     int tid = omp_get_thread_num();
@@ -27,7 +27,7 @@ void process_task(unsigned long current_seed) {
     unsigned long seed = current_seed;
 
     // Determine precision
-    unsigned long num_steps = my_rand(&seed, lower_bound, upper_bound);
+    unsigned long num_steps = my_rand(&seed, lower, upper);
 
     // Compute Pi
     double step = 1.0 / (double)num_steps;
@@ -52,7 +52,7 @@ void process_task(unsigned long current_seed) {
             total_tasks_created++;
         }
 
-        if (task_idx < max_tasks) {
+        if (task_idx < num_tasks) {
             unsigned long child_seed = my_rand(&seed, 0, 1000000000UL);
             
             #pragma omp task firstprivate(child_seed)
@@ -69,10 +69,11 @@ int main(int argc, char *argv[]) {
     }
 
     // Parse arguments
-    max_tasks = atol(argv[1]);
+    // Parse arguments
+    num_tasks = atol(argv[1]);
     int num_threads = atoi(argv[2]);
-    lower_bound = strtoul(argv[3], NULL, 10);
-    upper_bound = strtoul(argv[4], NULL, 10);
+    lower = strtoul(argv[3], NULL, 10);
+    upper = strtoul(argv[4], NULL, 10);
     unsigned long initial_seed = strtoul(argv[5], NULL, 10);
 
     double start_time = omp_get_wtime();
