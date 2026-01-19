@@ -13,8 +13,8 @@
 #SBATCH --nodes=1
 
 ####### Output #######
-#SBATCH --output=$HOME/out/heatmap_analysis_quick.out.%j
-#SBATCH --error=$HOME/out/heatmap_analysis_quick.err.%j
+#SBATCH --output=/home/fd0005345/out/heatmap_analysis_quick.out.%j
+#SBATCH --error=/home/fd0005345/out/heatmap_analysis_quick.err.%j
 
 # Usage:
 # sbatch slurmSubmit.sh COLUMNS ROWS SEED LOWER UPPER WINDOW_HEIGHT VERBOSE THREADS WORK_FACTOR

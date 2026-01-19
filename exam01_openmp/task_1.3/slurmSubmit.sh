@@ -13,8 +13,8 @@
 #SBATCH --nodes=1
 
 ####### Output #######
-#SBATCH --output=$HOME/out/pi_tasks.out.%j
-#SBATCH --error=$HOME/out/pi_tasks.err.%j
+#SBATCH --output=/home/fd0005345/out/pi_tasks.out.%j
+#SBATCH --error=/home/fd0005345/out/pi_tasks.err.%j
 
 # Usage:
 # sbatch slurmSubmit.sh NUM_TASKS THREADS LOWER UPPER SEED
