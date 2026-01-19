@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+####### Job Name #######
+#SBATCH --job-name="exam01_group07_task01"
+
+####### Partition #######
+#SBATCH --partition=all
+
+####### Ressources #######
+#SBATCH --time=0-00:10:00
+
+####### Node Info #######
+#SBATCH --exclusive
+#SBATCH --nodes=1
+
+####### Output #######
+#SBATCH --output=$HOME/out/heatmap_analysis.out.%j
+#SBATCH --error=$HOME/out/heatmap_analysis.err.%j
+
+# Usage:
+# sbatch slurmSubmit.sh COLUMNS ROWS SEED LOWER UPPER WINDOW_HEIGHT VERBOSE THREADS WORK_FACTOR
+COLUMNS="${1:-1024}"
+ROWS="${2:-786}"
+SEED="${3:-1337}"
+LOWER="${4:-0}"
+UPPER="${5:-100}"
+WINDOW_HEIGHT="${6:-20}"
+VERBOSE="${7:-0}"
+THREADS="${8:-4}"
+WORK_FACTOR="${9:-10}"
+
+export OMP_NUM_THREADS="$THREADS"
+
+make clean
+make
+
+./heatmap_analysis \
+  "$COLUMNS" "$ROWS" "$SEED" "$LOWER" "$UPPER" "$WINDOW_HEIGHT" \
+  "$VERBOSE" "$THREADS" "$WORK_FACTOR"
