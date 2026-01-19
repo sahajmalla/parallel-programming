@@ -29,4 +29,4 @@ export OMP_NUM_THREADS="$THREADS"
 make clean
 make
 
-./pi_tasks "$NUM_TASKS" "$THREADS" "$LOWER" "$UPPER" "$SEED"
+ulimit -s unlimited && ./pi_tasks "$NUM_TASKS" "$THREADS" "$LOWER" "$UPPER" "$SEED"
