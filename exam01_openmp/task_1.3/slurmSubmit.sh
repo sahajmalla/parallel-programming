@@ -18,8 +18,8 @@
 
 # Usage:
 # sbatch slurmSubmit.sh NUM_TASKS THREADS LOWER UPPER SEED
-NUM_TASKS="${1:-20000}"
-THREADS="${2:-4}"
+NUM_TASKS="${1:-10000}"
+THREADS="${2:-1}"
 LOWER="${3:-10000}"
 UPPER="${4:-1000000}"
 SEED="${5:-42}"
@@ -29,4 +29,4 @@ export OMP_NUM_THREADS="$THREADS"
 make clean
 make
 
-ulimit -s unlimited && ./pi_tasks "$NUM_TASKS" "$THREADS" "$LOWER" "$UPPER" "$SEED"
+./pi_tasks "$NUM_TASKS" "$THREADS" "$LOWER" "$UPPER" "$SEED"
