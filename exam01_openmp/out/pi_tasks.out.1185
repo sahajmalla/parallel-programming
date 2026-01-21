@@ -1,0 +1,12 @@
+rm -f pi_tasks
+gcc -fopenmp pi_tasks.c -o pi_tasks
+Average pi: 3.1415926536
+Thread 0 computed 1234 tasks
+Thread 1 computed 1248 tasks
+Thread 2 computed 1250 tasks
+Thread 3 computed 1254 tasks
+Thread 4 computed 1266 tasks
+Thread 5 computed 1225 tasks
+Thread 6 computed 1253 tasks
+Thread 7 computed 1270 tasks
+Execution took 7.5232 s

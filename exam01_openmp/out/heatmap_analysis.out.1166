@@ -1,0 +1,6 @@
+rm -f heatmap_analysis
+gcc -fopenmp heatmap_analysis.c -o heatmap_analysis
+Starting heatmap_analysis
+Parameters: columns=4096, rows=4096, seed=42, lower=0, upper=100, window_height=64, verbose=0, num_threads=64, work_factor=80
+Total hotspots found: 3185920
+Execution took 1.1046 s

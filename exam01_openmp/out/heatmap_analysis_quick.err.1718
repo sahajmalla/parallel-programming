@@ -1,0 +1,4 @@
+heatmap_analysis_quick.c: In function ‘main’:
+heatmap_analysis_quick.c:174:21: warning: ‘cancel for’ inside ‘nowait’ for construct [-Wopenmp]
+  174 |             #pragma omp cancel for
+      |                     ^~~

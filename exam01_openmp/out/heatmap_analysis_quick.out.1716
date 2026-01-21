@@ -1,0 +1,7 @@
+rm -f heatmap_analysis_quick
+gcc -fopenmp heatmap_analysis_quick.c -o heatmap_analysis_quick
+Starting heatmap_analysis
+Parameters: columns=32, rows=200000, seed=42, lower=0, upper=100, window_height=64, verbose=0, num_threads=4, work_factor=200
+Row 151234 contains no hotspots.
+Early exit.
+Execution took 13.7394 s
