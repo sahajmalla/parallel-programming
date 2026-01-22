@@ -15,16 +15,29 @@ make
 Edit `slurmSubmit.sh` and replace the `fd0005345` in the output/error paths with
 your own FD number so the logs are written to your home directory.
 
-Submit the job with:
+### Task 1 (heatmap_analysis)
+From `exam01_openmp/task_1.1`, submit:
+```bash
+sbatch slurmSubmit.sh COLUMNS ROWS SEED LOWER UPPER WINDOW_HEIGHT VERBOSE THREADS WORK_FACTOR
+```
+
+The SLURM output files are written to:
+`/home/<your-fdnumber>/out/heatmap_analysis.out.<jobid>`
+
+### Task 2 (heatmap_analysis_quick)
+From `exam01_openmp/task_1.2`, submit:
+```bash
+sbatch slurmSubmit.sh COLUMNS ROWS SEED LOWER UPPER WINDOW_HEIGHT VERBOSE THREADS WORK_FACTOR
+```
+
+The SLURM output files are written to:
+`/home/<your-fdnumber>/out/heatmap_analysis_quick.out.<jobid>`
+
+### Task 3 (pi_tasks)
+From `exam01_openmp/task_1.3`, submit:
 ```bash
 sbatch slurmSubmit.sh NUM_TASKS THREADS LOWER UPPER SEED
 ```
-
-Parameter meanings:
-- `NUM_TASKS`: total tasks to create
-- `THREADS`: OpenMP threads (also exported as `OMP_NUM_THREADS`)
-- `LOWER` / `UPPER`: range for the random `num_steps`
-- `SEED`: initial seed
 
 The SLURM output files are written to:
 `/home/<your-fdnumber>/out/pi_tasks.out.<jobid>`
