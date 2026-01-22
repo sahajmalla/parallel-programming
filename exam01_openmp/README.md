@@ -1,4 +1,4 @@
-# Parallel Program Exam 1
+# Parallel Programming Examination 1 - OpenMP
 
 This task measures OpenMP task speedup and plots speedup vs. threads.
 
