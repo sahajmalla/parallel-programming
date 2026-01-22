@@ -9,7 +9,7 @@
     .ideal { fill: none; stroke: #999; stroke-width: 2; stroke-dasharray: 6 6; }
     .point { fill: #3d6fb6; }
   </style>
-  <text x="70" y="40" class="title">Speedup vs Threads (task_1.1 heatmap_analysis)</text>
+  <text x="70" y="40" class="title">Speedup vs Threads (task_1 heatmap_analysis)</text>
   <line x1="70" y1="490" x2="830" y2="490" class="axis" />
   <line x1="70" y1="70" x2="70" y2="490" class="axis" />
   <line x1="70" y1="490.0" x2="830" y2="490.0" class="grid" /><line x1="70" y1="406.0" x2="830" y2="406.0" class="grid" /><line x1="70" y1="322.0" x2="830" y2="322.0" class="grid" /><line x1="70" y1="238.0" x2="830" y2="238.0" class="grid" /><line x1="70" y1="154.0" x2="830" y2="154.0" class="grid" /><line x1="70" y1="70.0" x2="830" y2="70.0" class="grid" />

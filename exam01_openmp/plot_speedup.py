@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 import csv
 import glob
 import os
@@ -6,18 +5,44 @@ import re
 import statistics
 import sys
 
-PREFIX = "heatmap_analysis"
-TITLE = "Speedup vs Threads (task_1.1 heatmap_analysis)"
 THREADS = [1, 2, 4, 8, 16, 32, 64]
 
+TASKS = [
+    {
+        "name": "pi_tasks",
+        "prefix": "pi_tasks",
+        "title": "Speedup vs Threads (task_1.3 pi_tasks)",
+        "csv": "speedup.csv",
+        "svg": "speedup.svg",
+    },
+    {
+        "name": "heatmap_analysis",
+        "prefix": "heatmap_analysis",
+        "title": "Speedup vs Threads (task_1 heatmap_analysis)",
+        "csv": "speedup_heatmap_analysis.csv",
+        "svg": "speedup_heatmap_analysis.svg",
+    },
+    {
+        "name": "heatmap_analysis_quick",
+        "prefix": "heatmap_analysis_quick",
+        "title": "Speedup vs Threads (task_2 heatmap_analysis_quick)",
+        "csv": "speedup_heatmap_analysis_quick.csv",
+        "svg": "speedup_heatmap_analysis_quick.svg",
+    },
+]
 
-def parse_threads(text):
-    match = re.search(r"num_threads=(\d+)", text)
-    if match:
-        return int(match.group(1))
+
+def parse_threads_pi_tasks(text):
     thread_lines = re.findall(r"^Thread\s+\d+\s+computed", text, re.M)
     if thread_lines:
         return len(thread_lines)
+    return None
+
+
+def parse_threads_from_params(text):
+    match = re.search(r"num_threads=(\d+)", text)
+    if match:
+        return int(match.group(1))
     return None
 
 
@@ -28,13 +53,13 @@ def parse_time_seconds(text):
     return None
 
 
-def collect_times(out_dir):
+def collect_times(out_dir, prefix, parse_threads_fn):
     by_threads = {}
-    pattern = os.path.join(out_dir, f"{PREFIX}.out.*")
+    pattern = os.path.join(out_dir, f"{prefix}.out.*")
     for path in sorted(glob.glob(pattern)):
         with open(path, "r", encoding="utf-8") as handle:
             text = handle.read()
-        threads = parse_threads(text)
+        threads = parse_threads_fn(text)
         seconds = parse_time_seconds(text)
         if threads is None or seconds is None:
             continue
@@ -65,7 +90,7 @@ def nice_ticks(y_max, count=5):
     return [step * i for i in range(count + 1)]
 
 
-def write_svg(path, points, max_threads):
+def write_svg(path, points, max_threads, title):
     width = 900
     height = 560
     margin = 70
@@ -119,7 +144,7 @@ def write_svg(path, points, max_threads):
     .ideal {{ fill: none; stroke: #999; stroke-width: 2; stroke-dasharray: 6 6; }}
     .point {{ fill: #3d6fb6; }}
   </style>
-  <text x="{margin}" y="{margin - 30}" class="title">{svg_escape(TITLE)}</text>
+  <text x="{margin}" y="{margin - 30}" class="title">{svg_escape(title)}</text>
   <line x1="{margin}" y1="{height - margin}" x2="{width - margin}" y2="{height - margin}" class="axis" />
   <line x1="{margin}" y1="{margin}" x2="{margin}" y2="{height - margin}" class="axis" />
   {''.join(tick_lines)}
@@ -137,20 +162,9 @@ def write_svg(path, points, max_threads):
         handle.write(svg)
 
 
-def main():
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    out_dir = os.path.abspath(os.path.join(script_dir, "..", "out"))
-    csv_path = os.path.join(script_dir, "speedup.csv")
-    svg_path = os.path.join(script_dir, "speedup.svg")
-
-    by_threads = collect_times(out_dir)
+def compute_speedup_rows(by_threads):
     if 1 not in by_threads:
-        print("Missing 1-thread baseline in output files.", file=sys.stderr)
-        sys.exit(1)
-
-    missing = [t for t in THREADS if t not in by_threads]
-    if missing:
-        print(f"Warning: missing runs for threads: {missing}", file=sys.stderr)
+        return None, None
 
     avg_times = {t: statistics.mean(times) for t, times in by_threads.items()}
     base_time = avg_times[1]
@@ -163,11 +177,45 @@ def main():
         speedup = base_time / avg_times[t]
         rows.append([t, f"{avg_times[t]:.6f}", f"{speedup:.6f}"])
         points.append((t, speedup))
+    return rows, points
 
-    write_csv(csv_path, rows)
-    write_svg(svg_path, points, max_threads=max(THREADS))
 
-    print(f"Wrote {csv_path} and {svg_path}")
+def main():
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    out_dir = os.path.abspath(os.path.join(script_dir, "out"))
+    wrote_any = False
+
+    for task in TASKS:
+        if task["name"] == "pi_tasks":
+            parse_threads_fn = parse_threads_pi_tasks
+        else:
+            parse_threads_fn = parse_threads_from_params
+
+        by_threads = collect_times(out_dir, task["prefix"], parse_threads_fn)
+        rows, points = compute_speedup_rows(by_threads)
+        if rows is None:
+            print(
+                f"Missing 1-thread baseline in output files for {task['prefix']}.",
+                file=sys.stderr,
+            )
+            continue
+
+        missing = [t for t in THREADS if t not in by_threads]
+        if missing:
+            print(
+                f"Warning: missing runs for threads in {task['prefix']}: {missing}",
+                file=sys.stderr,
+            )
+
+        csv_path = os.path.join(script_dir, task["csv"])
+        svg_path = os.path.join(script_dir, task["svg"])
+        write_csv(csv_path, rows)
+        write_svg(svg_path, points, max_threads=max(THREADS), title=task["title"])
+        print(f"Wrote {csv_path} and {svg_path}")
+        wrote_any = True
+
+    if not wrote_any:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
