@@ -88,3 +88,7 @@ To regenerate the plots, make sure the output files are in
 python3 plot_speedup.py
 ```
 This produces all three task CSV/SVG files in `exam01_openmp/`.
+
+## Authors
+- Tanmay Manjunath
+- Sahaj Bikram Malla

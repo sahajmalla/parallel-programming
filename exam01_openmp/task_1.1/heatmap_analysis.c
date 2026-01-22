@@ -1,8 +1,9 @@
+// Authors: Tanmay Manjunath, Sahaj Bikram Malla
 #include <stdio.h>
 #include <stdlib.h>
 #include <omp.h>
 
-// Helper functions
+
 unsigned concatenate(unsigned x, unsigned y) {
     unsigned pow = 10;
     while (y >= pow)

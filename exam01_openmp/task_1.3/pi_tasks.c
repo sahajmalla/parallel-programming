@@ -1,8 +1,9 @@
+// Authors: Tanmay Manjunath, Sahaj Bikram Malla
 #include <stdio.h>
 #include <stdlib.h>
 #include <omp.h>
 
-// Helper functions
+
 unsigned long my_rand(unsigned long* state, unsigned long lower, unsigned long upper) {
     *state ^= *state >> 12;
     *state ^= *state << 25;
