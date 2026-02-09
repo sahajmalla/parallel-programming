@@ -11,11 +11,13 @@
 #SBATCH --error=/home/fd0003340/out/matmul.err.%j
 
 # Usage:
-# sbatch slurmSubmit_mpi.sh [N]
+# sbatch slurmSubmit_mpi.sh n seed verbose
 N="${1:-2000}"
+SEED="${2:-42}"
+VERBOSE="${3:-0}"
 
 make clean
 make
 
-# Use srun for MPI on clusters (recommended)
-srun ./matmul "$N"
+# MPI launch (recommended on SLURM clusters)
+srun ./matmul "$N" "$SEED" "$VERBOSE"
