@@ -1,5 +1,5 @@
 CC=mpicc
-CFLAGS=-03
+CFLAGS=-O3
 EXE=matmul
 SRCS=matmul.c
 
