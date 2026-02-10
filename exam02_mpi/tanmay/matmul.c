@@ -76,9 +76,7 @@ int main(int argc, char* argv[])
 
     if (rank == 0) {
         A = (double*)malloc((size_t)n * n * sizeof(double));
-        if (verbose == 1 && n <= 10) {
-            C = (double*)malloc((size_t)n * n * sizeof(double));
-        }
+        C = (double*)malloc((size_t)n * n * sizeof(double));
 
         fillArray(A, n, seed, 0);
         fillArray(B, n, seed, 1);
@@ -130,11 +128,6 @@ int main(int argc, char* argv[])
         }
     }
 
-    // Gather results
-    MPI_Gatherv(local_C, my_rows * n, MPI_DOUBLE,
-                C, sendcounts, displs, MPI_DOUBLE,
-                0, MPI_COMM_WORLD);
-
     // Local Checksum
     double local_checksum = 0.0;
     int total_elements = my_rows * n;
@@ -146,8 +139,15 @@ int main(int argc, char* argv[])
     double global_checksum = 0.0;
     MPI_Reduce(&local_checksum, &global_checksum, 1, MPI_DOUBLE, MPI_SUM, 0, MPI_COMM_WORLD);
 
+    // Gather results
+    MPI_Gatherv(local_C, my_rows * n, MPI_DOUBLE,
+                C, sendcounts, displs, MPI_DOUBLE,
+                0, MPI_COMM_WORLD);
+
     if (rank == 0) {
-        printMatrix(C, n, n, "Matrix C (Result)");
+        if (verbose == 1 && n <= 10) {
+            printMatrix(C, n, n, "Matrix C (Result)");
+        }
         printf("Checksum: %f\n", global_checksum);
         double end_time = MPI_Wtime();
         printf("Execution time with %d ranks: %.2f s\n", size, end_time - start_time);
