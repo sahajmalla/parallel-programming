@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 ####### Job Name #######
-#SBATCH --job-name="exam02_group07_matmul"
+#SBATCH --job-name="exam02_group07_matmul_2"
 
 ####### Partition #######
 #SBATCH --partition=all
