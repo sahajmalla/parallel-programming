@@ -1,0 +1,4 @@
+rm -f matmul
+mpicc -O3 matmul.c -o matmul
+Checksum: 127994455599.986694
+Execution time with 512 ranks: 17.35 s
