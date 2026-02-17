@@ -26,4 +26,4 @@ VERBOSE="${3:-0}"
 make clean
 make
 
-mpirun ./matmul_2 "$N" "$SEED" "$VERBOSE"
+mpirun ./matmul "$N" "$SEED" "$VERBOSE"
