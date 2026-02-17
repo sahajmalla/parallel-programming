@@ -17,24 +17,13 @@
 #SBATCH --output=/home/fd0003340/out/matmul.out.%j
 #SBATCH --error=/home/fd0003340/out/matmul.err.%j
 
-# Usage (only nodes change):
-# sbatch -N 1 slurmSubmit.sh
-# sbatch -N 2 slurmSubmit.sh
-# sbatch -N 4 slurmSubmit.sh
-# sbatch -N 6 slurmSubmit.sh
-# sbatch -N 8 slurmSubmit.sh
-
-set -euo pipefail
+# Usage:
+# sbatch --nodes=1 slurmSubmit.sh N SEED VERBOSE
+N="${1:-8000}"
+SEED="${2:-42}"
+VERBOSE="${3:-0}"
 
 make clean
 make
 
-# Fixed exam parameters
-N=8000
-SEED=42
-VERBOSE=0
-
-echo "SLURM_NNODES=$SLURM_NNODES SLURM_NTASKS=${SLURM_NTASKS:-unset} SLURM_TASKS_PER_NODE=${SLURM_TASKS_PER_NODE:-unset}"
-echo "Running: srun ./matmul $N $SEED $VERBOSE"
-
-srun --cpu-bind=cores ./matmul "$N" "$SEED" "$VERBOSE"
+mpirun ./matmul_2 "$N" "$SEED" "$VERBOSE"
