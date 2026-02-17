@@ -12,7 +12,6 @@
 #SBATCH --exclusive
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=64
-#SBATCH --cpu-bind=cores
 
 ####### Output #######
 #SBATCH --output=/home/fd0003340/out/matmul.out.%j
@@ -35,7 +34,7 @@ N=8000
 SEED=42
 VERBOSE=0
 
-echo "SLURM_NNODES=$SLURM_NNODES SLURM_NTASKS=$SLURM_NTASKS SLURM_TASKS_PER_NODE=${SLURM_TASKS_PER_NODE:-unset}"
+echo "SLURM_NNODES=$SLURM_NNODES SLURM_NTASKS=${SLURM_NTASKS:-unset} SLURM_TASKS_PER_NODE=${SLURM_TASKS_PER_NODE:-unset}"
 echo "Running: srun ./matmul $N $SEED $VERBOSE"
 
 srun --cpu-bind=cores ./matmul "$N" "$SEED" "$VERBOSE"
