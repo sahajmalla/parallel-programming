@@ -1,348 +1,306 @@
- #include <stdio.h>
- #include <stdlib.h>
- #include <string.h>
- #include <math.h>
- #include <mpi.h>
- 
- #define DEFAULT_N 2000
- 
- static inline size_t IDX(int i, int j, int N) {
-     return (size_t)i * (size_t)N + (size_t)j;
- }
- 
- double my_rand(unsigned long* state, double lower, double upper)
- {
-     *state ^= *state >> 12;
-     *state ^= *state << 25;
-     *state ^= *state >> 27;
-     unsigned long x = (*state * 0x2545F4914F6CDD1DULL);
-     const double inv = 1.0 / (double)(1ULL << 53);
-     double u = (double)(x >> 11) * inv;
-     return lower + (upper - lower) * u;
- }
- 
- unsigned concatenate(unsigned x, unsigned y)
- {
-     unsigned pow = 10;
-     while (y >= pow) pow *= 10;
-     return x * pow + y;
- }
- 
- static void fill_matrix(double *M, int N, int seed, int value)
- {
-     for (int i = 0; i < N; i++) {
-         for (int j = 0; j < N; j++) {
-             unsigned long state =
-                 (unsigned long)concatenate((unsigned)i, (unsigned)j)
-               + (unsigned long)seed
-               + (unsigned long)value;
-             M[IDX(i,j,N)] = my_rand(&state, 0.0, 1.0);
-         }
-     }
- }
- 
- static void print_matrix(const char *name, const double *M, int N)
- {
-     printf("%s:\n", name);
-     for (int i = 0; i < N; i++) {
-         for (int j = 0; j < N; j++) {
-             printf("%.6f%s", M[IDX(i,j,N)], (j == N-1) ? "" : " ");
-         }
-         printf("\n");
-     }
- }
- 
- static double checksum_mod2p64_from_sum(long double sum)
- {
-     const long double MOD = 18446744073709551616.0L; // 2^64
-     long double r = fmodl(sum, MOD);
-     if (r < 0.0L) r += MOD;
-     return (double)r;
- }
- 
- /*
-  * Multiply-add for one step:
-  * C_local[:, col_start:col_start+cb-1] += A_local(local_rows x N) * B_block(N x cb)
-  *
-  * B_block is stored in row-major as B_block[k*max_cb + j] for j in [0..cb-1].
-  */
- static void matmul_add_cols(double *C_local,
-                             const double *A_local,
-                             const double *B_block,
-                             int local_rows, int N,
-                             int col_start, int cb, int max_cb)
- {
-     for (int i = 0; i < local_rows; i++) {
-         for (int k = 0; k < N; k++) {
-             const double a = A_local[IDX(i,k,N)];
-             const double *Bk = &B_block[(size_t)k * (size_t)max_cb];
-             double *Ci = &C_local[IDX(i, col_start, N)];
-             for (int j = 0; j < cb; j++) {
-                 Ci[j] += a * Bk[j];
-             }
-         }
-     }
- }
- 
- /*
-  * Pack a column-block of B from full B (N x N) into padded buffer (N x max_cb).
-  * Copies columns [col0 .. col0+cb-1] and pads remaining columns with 0.
-  */
- static void pack_B_colblock_padded(const double *B_full, int N,
-                                   int col0, int cb,
-                                   double *B_padded, int max_cb)
- {
-     // zero all
-     memset(B_padded, 0, (size_t)N * (size_t)max_cb * sizeof(double));
-     // copy cb columns
-     for (int i = 0; i < N; i++) {
-         const double *src_row = &B_full[IDX(i, col0, N)];
-         double *dst_row = &B_padded[(size_t)i * (size_t)max_cb];
-         memcpy(dst_row, src_row, (size_t)cb * sizeof(double));
-     }
- }
- 
- int main(int argc, char **argv)
- {
-     MPI_Init(&argc, &argv);
- 
-     int rank = 0, size = 1;
-     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
-     MPI_Comm_size(MPI_COMM_WORLD, &size);
- 
-     // Args: ./matmul_ring N seed verbose
-     int N = DEFAULT_N;
-     int seed = 42;
-     int verbose = 0;
- 
-     if (argc >= 2) N = atoi(argv[1]);
-     if (argc >= 3) seed = atoi(argv[2]);
-     if (argc >= 4) verbose = atoi(argv[3]);
- 
-     if (N <= 0) {
-         if (rank == 0) fprintf(stderr, "Usage: %s N seed verbose\n", argv[0]);
-         MPI_Abort(MPI_COMM_WORLD, 1);
-     }
- 
-     // Start timing immediately after parsing (per exam wording)
-     const double t_start = MPI_Wtime();
- 
-     // -------------------------
-     // Row distribution for A
-     // -------------------------
-     int base_r = N / size;
-     int rem_r  = N % size;
-     int local_rows = base_r + (rank < rem_r ? 1 : 0);
- 
-     int *row_counts = NULL; // in elements (rows*N)
-     int *row_displs = NULL; // in elements
-     if (rank == 0) {
-         row_counts = (int*)malloc((size_t)size * sizeof(int));
-         row_displs = (int*)malloc((size_t)size * sizeof(int));
-         if (!row_counts || !row_displs) {
-             fprintf(stderr, "Rank 0: allocation failed for row_counts/row_displs\n");
-             MPI_Abort(MPI_COMM_WORLD, 2);
-         }
-         int off = 0;
-         for (int r = 0; r < size; r++) {
-             int rows_r = base_r + (r < rem_r ? 1 : 0);
-             row_counts[r] = rows_r * N;
-             row_displs[r] = off * N;
-             off += rows_r;
-         }
-     }
- 
-     double *A_local = (double*)malloc((size_t)local_rows * (size_t)N * sizeof(double));
-     double *C_local = (double*)malloc((size_t)local_rows * (size_t)N * sizeof(double));
-     if (!A_local || !C_local) {
-         fprintf(stderr, "Rank %d: allocation failed for A_local/C_local\n", rank);
-         MPI_Abort(MPI_COMM_WORLD, 3);
-     }
-     // initialize C_local to 0
-     memset(C_local, 0, (size_t)local_rows * (size_t)N * sizeof(double));
- 
-     // -------------------------
-     // Column distribution for B
-     // -------------------------
-     // columns per rank (possibly uneven)
-     int base_c = N / size;
-     int rem_c  = N % size;
- 
-     int *col_counts = (int*)malloc((size_t)size * sizeof(int)); // columns per rank
-     int *col_displs = (int*)malloc((size_t)size * sizeof(int)); // starting column
-     if (!col_counts || !col_displs) {
-         fprintf(stderr, "Rank %d: allocation failed for col_counts/col_displs\n", rank);
-         MPI_Abort(MPI_COMM_WORLD, 4);
-     }
-     int col_off = 0;
-     int max_cb = 0;
-     for (int r = 0; r < size; r++) {
-         int cb = base_c + (r < rem_c ? 1 : 0);
-         col_counts[r] = cb;
-         col_displs[r] = col_off;
-         col_off += cb;
-         if (cb > max_cb) max_cb = cb;
-     }
- 
-     // B blocks are stored as padded buffers: N x max_cb
-     const int block_elems = N * max_cb;
-     double *B_cur  = (double*)malloc((size_t)block_elems * sizeof(double));
-     double *B_next = (double*)malloc((size_t)block_elems * sizeof(double));
-     if (!B_cur || !B_next) {
-         fprintf(stderr, "Rank %d: allocation failed for B_cur/B_next\n", rank);
-         MPI_Abort(MPI_COMM_WORLD, 5);
-     }
- 
-     // Rank 0 full matrices for init/distribution (A and B)
-     double *A_full = NULL;
-     double *B_full = NULL;
- 
-     if (rank == 0) {
-         A_full = (double*)malloc((size_t)N * (size_t)N * sizeof(double));
-         B_full = (double*)malloc((size_t)N * (size_t)N * sizeof(double));
-         if (!A_full || !B_full) {
-             fprintf(stderr, "Rank 0: allocation failed for A_full/B_full\n");
-             MPI_Abort(MPI_COMM_WORLD, 6);
-         }
-         fill_matrix(A_full, N, seed, 0);
-         fill_matrix(B_full, N, seed, 1);
-     }
- 
-     // Scatter rows of A
-     MPI_Scatterv(
-         A_full, row_counts, row_displs, MPI_DOUBLE,
-         A_local, local_rows * N, MPI_DOUBLE,
-         0, MPI_COMM_WORLD
-     );
- 
-     // Distribute initial B column-blocks (padded to max_cb)
-     if (rank == 0) {
-         double *tmp = (double*)malloc((size_t)block_elems * sizeof(double));
-         if (!tmp) {
-             fprintf(stderr, "Rank 0: allocation failed for tmp B block\n");
-             MPI_Abort(MPI_COMM_WORLD, 7);
-         }
- 
-         for (int r = 0; r < size; r++) {
-             int cb = col_counts[r];
-             int c0 = col_displs[r];
-             pack_B_colblock_padded(B_full, N, c0, cb, tmp, max_cb);
- 
-             if (r == 0) {
-                 memcpy(B_cur, tmp, (size_t)block_elems * sizeof(double));
-             } else {
-                 MPI_Send(tmp, block_elems, MPI_DOUBLE, r, 77, MPI_COMM_WORLD);
-             }
-         }
-         free(tmp);
-     } else {
-         MPI_Recv(B_cur, block_elems, MPI_DOUBLE, 0, 77, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
-     }
- 
-     // -------------------------
-     // Ring streaming computation
-     // -------------------------
-     const int next = (rank + 1) % size;
-     const int prev = (rank - 1 + size) % size;
- 
-     for (int step = 0; step < size; step++) {
- 
-         // Owner of the current B block at this rank in this step:
-         // At step 0, owner = rank (we started with our own block).
-         // Each step, we receive from prev, so owner shifts backward by 1 each step.
-         int owner = (rank - step + size) % size;
-         int cb    = col_counts[owner];
-         int c0    = col_displs[owner];
- 
-         MPI_Request reqs[2];
- 
-         // Post receive for next block (into B_next) unless last step (not needed)
-         if (step != size - 1) {
-             MPI_Irecv(B_next, block_elems, MPI_DOUBLE, prev, 88, MPI_COMM_WORLD, &reqs[0]);
-             MPI_Isend(B_cur,  block_elems, MPI_DOUBLE, next, 88, MPI_COMM_WORLD, &reqs[1]);
-         }
- 
-         // Compute with current block while comm progresses
-         // Only use the real cb columns (rest are padding zeros)
-         matmul_add_cols(C_local, A_local, B_cur, local_rows, N, c0, cb, max_cb);
- 
-         // Finish comm and swap buffers (if not last step)
-         if (step != size - 1) {
-             MPI_Waitall(2, reqs, MPI_STATUSES_IGNORE);
-             double *tmp = B_cur; B_cur = B_next; B_next = tmp;
-         }
-     }
- 
-     // -------------------------
-     // Checksum and optional verbose printing
-     // -------------------------
-     // local sum of C
-     long double local_sum = 0.0L;
-     for (size_t i = 0; i < (size_t)local_rows * (size_t)N; i++) {
-         local_sum += (long double)C_local[i];
-     }
- 
-     long double global_sum = 0.0L;
-     // MPI doesn't have a standard long double type everywhere; use double for reduce safely.
-     // Convert to double for reduction (matches typical course setups). If you want stricter,
-     // reduce in double directly.
-     double local_sum_d = (double)local_sum;
-     double global_sum_d = 0.0;
-     MPI_Reduce(&local_sum_d, &global_sum_d, 1, MPI_DOUBLE, MPI_SUM, 0, MPI_COMM_WORLD);
- 
-     // If you want to print full matrices for tiny N, gather C to rank 0
-     double *C_full = NULL;
-     if (rank == 0 && verbose == 1 && N <= 10) {
-         C_full = (double*)malloc((size_t)N * (size_t)N * sizeof(double));
-         if (!C_full) {
-             fprintf(stderr, "Rank 0: allocation failed for C_full\n");
-             MPI_Abort(MPI_COMM_WORLD, 9);
-         }
-     }
-     if (verbose == 1 && N <= 10) {
-         MPI_Gatherv(
-             C_local, local_rows * N, MPI_DOUBLE,
-             C_full, row_counts, row_displs, MPI_DOUBLE,
-             0, MPI_COMM_WORLD
-         );
-         if (rank == 0) {
-             print_matrix("Matrix A", A_full, N);
-             print_matrix("Matrix B", B_full, N);
-             print_matrix("Matrix C (Result)", C_full, N);
-         }
-     }
- 
-     // Stop timer right before finalize
-     const double t_end = MPI_Wtime();
-     const double local_time = t_end - t_start;
- 
-     double exec_time = 0.0;
-     MPI_Reduce(&local_time, &exec_time, 1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
- 
-     if (rank == 0) {
-         // Apply mod 2^64 to the global sum (as per exam definition)
-         double checksum = checksum_mod2p64_from_sum((long double)global_sum_d);
-         printf("Checksum: %.6f\n", checksum);
-         printf("Execution time with %d ranks: %.2f s\n", size, exec_time);
-     }
- 
-     // Cleanup
-     free(A_local);
-     free(C_local);
-     free(B_cur);
-     free(B_next);
-     free(col_counts);
-     free(col_displs);
- 
-     if (rank == 0) {
-         free(A_full);
-         free(B_full);
-         free(row_counts);
-         free(row_displs);
-         free(C_full);
-     }
- 
-     MPI_Finalize();
-     return 0;
- }
- 
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+#include <math.h>
+#include <mpi.h>
+
+static double my_rand(unsigned long *state, double lower, double upper)
+{
+    *state ^= *state >> 12;
+    *state ^= *state << 25;
+    *state ^= *state >> 27;
+    unsigned long x = (*state * 0x2545F4914F6CDD1DULL);
+    const double inv = 1.0 / (double)(1ULL << 53);
+    double u = (double)(x >> 11) * inv;
+    return lower + (upper - lower) * u;
+}
+
+static unsigned concatenate(unsigned x, unsigned y)
+{
+    unsigned pow = 10;
+    while (y >= pow)
+        pow *= 10;
+    return x * pow + y;
+}
+
+// block partitioning: count(r), offset(r)
+static inline int block_count(int n, int p, int r)
+{
+    int base = n / p;
+    int rem = n % p;
+    return base + (r < rem ? 1 : 0);
+}
+
+static inline int block_offset(int n, int p, int r)
+{
+    int base = n / p;
+    int rem = n % p;
+    return r * base + (r < rem ? r : rem);
+}
+
+// Fill local A rows: A_local[my_rows x n], row-major
+static void fill_A_rows(double *A_local, int n, int my_rows, int my_row0, unsigned long seed)
+{
+    for (int ii = 0; ii < my_rows; ii++)
+    {
+        int i = my_row0 + ii; // global row
+        for (int j = 0; j < n; j++)
+        {
+            unsigned long state = (unsigned long)concatenate((unsigned)i, (unsigned)j) + seed + 0UL;
+            A_local[(size_t)ii * n + j] = my_rand(&state, 0.0, 1.0);
+        }
+    }
+}
+
+// Fill local B columns block owned by "owner": B_block[n x cols_owner], row-major with stride cols_owner
+static void fill_B_cols_owner(double *B_block, int n, int cols_owner, int col0_owner, unsigned long seed)
+{
+    for (int i = 0; i < n; i++)
+    {
+        for (int jj = 0; jj < cols_owner; jj++)
+        {
+            int j = col0_owner + jj; // global col
+            unsigned long state = (unsigned long)concatenate((unsigned)i, (unsigned)j) + seed + 1UL;
+            B_block[(size_t)i * cols_owner + jj] = my_rand(&state, 0.0, 1.0);
+        }
+    }
+}
+
+static void print_matrix_full(const char *title, const double *M, int n)
+{
+    printf("%s\n", title);
+    for (int i = 0; i < n; i++)
+    {
+        for (int j = 0; j < n; j++)
+        {
+            if (j == n - 1)
+                printf("%.6f\n", M[(size_t)i * n + j]);
+            else
+                printf("%.6f ", M[(size_t)i * n + j]);
+        }
+    }
+}
+
+static double checksum_mod_2p64(const double *C, int n)
+{
+    // checksum = sum_{i,j} C[i][j] mod 2^64
+    // We compute with long double for stability, then apply fmodl.
+    const long double MOD = 18446744073709551616.0L; // 2^64
+    long double s = 0.0L;
+    size_t N = (size_t)n * (size_t)n;
+    for (size_t idx = 0; idx < N; idx++)
+        s += (long double)C[idx];
+    s = fmodl(s, MOD);
+    return (double)s;
+}
+
+int main(int argc, char **argv)
+{
+    MPI_Init(&argc, &argv);
+
+    int rank, size;
+    MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+    MPI_Comm_size(MPI_COMM_WORLD, &size);
+
+    // CLI: ./matmul n seed verbose
+    int n = (argc > 1) ? atoi(argv[1]) : 2000;
+    unsigned long seed = (argc > 2) ? (unsigned long)strtoul(argv[2], NULL, 10) : 42UL;
+    int verbose = (argc > 3) ? atoi(argv[3]) : 0;
+
+    // timing must start immediately after reading CLI params (i.e., after MPI_Init)
+    double t0 = MPI_Wtime();
+
+    // Partition: A rows per rank, B columns per rank
+    int my_rows = block_count(n, size, rank);
+    int my_row0 = block_offset(n, size, rank);
+
+    int my_cols = block_count(n, size, rank);
+    int my_col0 = block_offset(n, size, rank);
+
+    int max_cols = (n / size) + ((n % size) ? 1 : 0);
+
+    // Allocate local arrays
+    double *A_local = (double *)malloc((size_t)my_rows * (size_t)n * sizeof(double));
+    double *C_local = (double *)calloc((size_t)my_rows * (size_t)n, sizeof(double));
+
+    // B rotating buffers (store current block with stride=current_cols)
+    double *B_curr = (double *)malloc((size_t)n * (size_t)max_cols * sizeof(double));
+    double *B_next = (double *)malloc((size_t)n * (size_t)max_cols * sizeof(double));
+
+    if (!A_local || !C_local || !B_curr || !B_next)
+    {
+        fprintf(stderr, "[rank %d] malloc failed\n", rank);
+        MPI_Abort(MPI_COMM_WORLD, 1);
+    }
+
+    // Initialize local A rows and initial B block (owned by rank)
+    fill_A_rows(A_local, n, my_rows, my_row0, seed);
+
+    // current block meta
+    int curr_cols = my_cols;
+    int curr_col0 = my_col0;
+
+    fill_B_cols_owner(B_curr, n, curr_cols, curr_col0, seed);
+
+    // Ring neighbors
+    int next = (rank + 1) % size;
+    int prev = (rank - 1 + size) % size;
+
+    // Main ring loop: rotate B blocks for size steps
+    for (int s = 0; s < size; s++)
+    {
+        // At step s, B_curr belongs to owner_send = (rank - s + size) % size
+        int owner_send = (rank - s + size) % size;
+        int cols_send = block_count(n, size, owner_send);
+        int col0_send = block_offset(n, size, owner_send);
+
+        // Owner of block we will receive for next iteration:
+        int owner_recv = (rank - (s + 1) + size) % size;
+        int cols_recv = block_count(n, size, owner_recv);
+
+        MPI_Request req_r, req_s;
+
+        if (s != size - 1)
+        {
+            MPI_Irecv(B_next, n * cols_recv, MPI_DOUBLE, prev, 0, MPI_COMM_WORLD, &req_r);
+            MPI_Isend(B_curr, n * cols_send, MPI_DOUBLE, next, 0, MPI_COMM_WORLD, &req_s);
+        }
+
+        // Compute contribution for columns [col0_send, col0_send + cols_send)
+        // C_local[my_rows x n], A_local[my_rows x n], B_curr[n x cols_send] (stride cols_send)
+        for (int ii = 0; ii < my_rows; ii++)
+        {
+            double *Crow = &C_local[(size_t)ii * n + col0_send];
+            const double *Arow = &A_local[(size_t)ii * n];
+
+            for (int k = 0; k < n; k++)
+            {
+                double aik = Arow[k];
+                const double *Brow = &B_curr[(size_t)k * cols_send];
+
+                for (int jj = 0; jj < cols_send; jj++)
+                {
+                    Crow[jj] += aik * Brow[jj];
+                }
+            }
+        }
+
+        if (s != size - 1)
+        {
+            MPI_Wait(&req_r, MPI_STATUS_IGNORE);
+            MPI_Wait(&req_s, MPI_STATUS_IGNORE);
+
+            // Swap buffers and update metadata to received owner
+            double *tmp = B_curr;
+            B_curr = B_next;
+            B_next = tmp;
+
+            curr_cols = cols_recv;
+            curr_col0 = block_offset(n, size, owner_recv);
+        }
+    }
+
+    // Gather full C on rank 0 using only MPI_Send/MPI_Recv (as required; no MPI_Gather)
+    double *C_full = NULL;
+
+    if (rank == 0)
+    {
+        C_full = (double *)malloc((size_t)n * (size_t)n * sizeof(double));
+        if (!C_full)
+        {
+            fprintf(stderr, "[rank 0] malloc failed for C_full\n");
+            MPI_Abort(MPI_COMM_WORLD, 1);
+        }
+
+        // copy own rows
+        memcpy(&C_full[(size_t)my_row0 * n], C_local, (size_t)my_rows * (size_t)n * sizeof(double));
+
+        // receive others
+        for (int r = 1; r < size; r++)
+        {
+            int r_rows = block_count(n, size, r);
+            int r_row0 = block_offset(n, size, r);
+            MPI_Recv(&C_full[(size_t)r_row0 * n], r_rows * n, MPI_DOUBLE, r, 99, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
+        }
+    }
+    else
+    {
+        MPI_Send(C_local, my_rows * n, MPI_DOUBLE, 0, 99, MPI_COMM_WORLD);
+    }
+    double checksum = 0.0;
+    if (rank == 0)
+    {
+        if (verbose == 1 && n <= 10)
+        {
+            double *A_full = (double *)malloc((size_t)n * (size_t)n * sizeof(double));
+            double *B_full = (double *)malloc((size_t)n * (size_t)n * sizeof(double));
+            if (!A_full || !B_full)
+            {
+                fprintf(stderr, "[rank 0] malloc failed for A_full/B_full\n");
+                MPI_Abort(MPI_COMM_WORLD, 1);
+            }
+
+            // fill full A
+            for (int i = 0; i < n; i++)
+            {
+                for (int j = 0; j < n; j++)
+                {
+                    unsigned long state = (unsigned long)concatenate((unsigned)i, (unsigned)j) + seed + 0UL;
+                    A_full[(size_t)i * n + j] = my_rand(&state, 0.0, 1.0);
+                }
+            }
+            // fill full B
+            for (int i = 0; i < n; i++)
+            {
+                for (int j = 0; j < n; j++)
+                {
+                    unsigned long state = (unsigned long)concatenate((unsigned)i, (unsigned)j) + seed + 1UL;
+                    B_full[(size_t)i * n + j] = my_rand(&state, 0.0, 1.0);
+                }
+            }
+
+            print_matrix_full("Matrix A:", A_full, n);
+            print_matrix_full("Matrix B:", B_full, n);
+            print_matrix_full("Matrix C (Result):", C_full, n);
+
+            free(A_full);
+            free(B_full);
+        }
+
+        checksum = checksum_mod_2p64(C_full, n);
+        printf("Checksum: %.6f\n", checksum);
+    }
+
+    double t1_local = MPI_Wtime();
+    double elapsed_local = t1_local - t0;
+
+    double elapsed_max = elapsed_local;
+    if (rank == 0)
+    {
+        for (int r = 1; r < size; r++)
+        {
+            double other = 0.0;
+            MPI_Recv(&other, 1, MPI_DOUBLE, r, 123, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
+            if (other > elapsed_max)
+                elapsed_max = other;
+        }
+        printf("Execution time with %d ranks: %.2f s\n", size, elapsed_max);
+    }
+    else
+    {
+        MPI_Send(&elapsed_local, 1, MPI_DOUBLE, 0, 123, MPI_COMM_WORLD);
+    }
+
+    // Cleanup
+    free(A_local);
+    free(C_local);
+    free(B_curr);
+    free(B_next);
+
+    if (rank == 0)
+        free(C_full);
+
+    MPI_Finalize();
+    return 0;
+}
