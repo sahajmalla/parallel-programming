@@ -1,5 +1,5 @@
 CC=mpicc
-CFLAGS=-O2
+CFLAGS=-O3 -march=native -Wall -Wextra
 LDFLAGS=-lm
 EXE=matmul
 SRCS=matmul.c
