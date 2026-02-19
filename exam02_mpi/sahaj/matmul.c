@@ -1,3 +1,4 @@
+// Authors: Sahaj Bikram Malla
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -84,9 +85,7 @@ static void print_matrix_full(const char *title, const double *M, int n)
 
 static double checksum_mod_2p64(const double *C, int n)
 {
-    // checksum = sum_{i,j} C[i][j] mod 2^64
-    // We compute with long double for stability, then apply fmodl.
-    const long double MOD = 18446744073709551616.0L; // 2^64
+    const long double MOD = 18446744073709551616.0L;
     long double s = 0.0L;
     size_t N = (size_t)n * (size_t)n;
     for (size_t idx = 0; idx < N; idx++)
@@ -103,12 +102,10 @@ int main(int argc, char **argv)
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
     MPI_Comm_size(MPI_COMM_WORLD, &size);
 
-    // CLI: ./matmul n seed verbose
     int n = (argc > 1) ? atoi(argv[1]) : 2000;
     unsigned long seed = (argc > 2) ? (unsigned long)strtoul(argv[2], NULL, 10) : 42UL;
     int verbose = (argc > 3) ? atoi(argv[3]) : 0;
 
-    // timing must start immediately after reading CLI params (i.e., after MPI_Init)
     double t0 = MPI_Wtime();
 
     // Partition: A rows per rank, B columns per rank
@@ -201,7 +198,7 @@ int main(int argc, char **argv)
         }
     }
 
-    // Gather full C on rank 0 using only MPI_Send/MPI_Recv (as required; no MPI_Gather)
+    // Gather full C on rank 0 using only MPI_Send/MPI_Recv    
     double *C_full = NULL;
 
     if (rank == 0)
