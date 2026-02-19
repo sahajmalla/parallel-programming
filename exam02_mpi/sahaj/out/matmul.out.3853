@@ -1,0 +1,4 @@
+rm -f matmul
+mpicc -O3 -march=native -Wall -Wextra matmul.c -o matmul -lm
+Checksum: 127994455599.986740
+Execution time with 256 ranks: 9.72 s

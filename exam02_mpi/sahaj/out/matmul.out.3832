@@ -1,0 +1,2 @@
+rm -f matmul
+mpicc -O3 -march=native -Wall -Wextra matmul.c -o matmul -lm

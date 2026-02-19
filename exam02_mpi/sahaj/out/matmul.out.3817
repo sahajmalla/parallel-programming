@@ -1,0 +1,4 @@
+rm -f matmul
+mpicc -O3 -march=native -Wall -Wextra matmul.c -o matmul -lm
+SLURM_NNODES=1 SLURM_NTASKS=64 SLURM_TASKS_PER_NODE=64
+Running: srun ./matmul 8000 42 0

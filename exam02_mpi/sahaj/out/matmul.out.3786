@@ -1,0 +1,2 @@
+rm -f matmul
+mpicc -O2 matmul.c -o matmul -lm
