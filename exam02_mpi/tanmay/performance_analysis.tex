@@ -116,12 +116,6 @@ Rank 0 still gathers the full C matrix at the end (so root receives roughly 512\
     \caption{Ring/block (4s): most ranks show comparable send volumes, consistent with balanced ring exchange.}
 \end{figure}
 
-\begin{figure}[H]
-    \centering
-    \includegraphics[width=0.9\textwidth, height=5cm, keepaspectratio]{../sahaj/eduMPI/EduMPI_Screenshot_1771335344007.png}
-    \caption{Ring/block (7s): final root collection phase; Rank 0 receives the majority of C.}
-\end{figure}
-
 \section*{Comparative Conclusion (Scalability, Memory, MPI Communication)}
 
 The table below summarizes which implementation performs best under which conditions. Measured results are for $N=8000$ (seed=42, verbose=0).
