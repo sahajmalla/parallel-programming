@@ -144,6 +144,24 @@ int main(int argc, char **argv)
     int next = (rank + 1) % size;
     int prev = (rank - 1 + size) % size;
 
+    /*
+     * Ring (circular-shift) matrix-multiplication pattern (1D block distribution):
+     * each rank owns a block of columns of B, then rotates that B block around a
+     * logical ring for "size" steps, accumulating partial products into its local
+     * rows of C.
+     *
+     * References (conceptually equivalent; our code rotates B blocks):
+     * - J. Demmel (UC Berkeley), CS267 Lecture 11, "1D Blocked Layout on a Ring":
+     *   https://people.eecs.berkeley.edu/~demmel/cs267-1995/lecture11/lecture11.html
+     * - Cornell CS5220 lecture notes, "1D layout on ring" for matmul:
+     *   https://www.cs.cornell.edu/courses/cs5220/2020fa/lec/2020-10-22-matmul.html
+     * - R. A. van de Geijn, J. Watts, "SUMMA: Scalable Universal Matrix Multiplication
+     *   Algorithm" (LAPACK Working Note 96, 1997):
+     *   https://netlib.org/lapack/lawnspdf/lawn96.pdf
+     * - W. Gropp, E. Lusk, A. Skjellum, "Using MPI" (MIT Press) - ring patterns are
+     *   common building blocks for collectives (e.g., allgather-like shifts).
+     */
+
     // Main ring loop: rotate B blocks for size steps
     for (int s = 0; s < size; s++)
     {
@@ -198,7 +216,7 @@ int main(int argc, char **argv)
         }
     }
 
-    // Gather full C on rank 0 using only MPI_Send/MPI_Recv    
+    // Gather full C on rank 0 using only MPI_Send/MPI_Recv
     double *C_full = NULL;
 
     if (rank == 0)
